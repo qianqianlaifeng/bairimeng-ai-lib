@@ -781,6 +781,11 @@
     });
     var box = $('#categoriesScroll');
     box.innerHTML = html;
+    // 重建芯片后把当前分类的选中态还原: 以前统一落在「全部」上,
+    // 数据刷新 / 重绘时选中态会莫名跳回「全部」, 列表却还在按分类筛。
+    box.querySelectorAll('.chip').forEach(function (x) {
+      x.classList.toggle('active', (x.dataset.cat || '') === (state.cat || ''));
+    });
     box.onclick = function (e) {
       var b = e.target.closest('.chip');
       if (!b) return;
@@ -1069,8 +1074,10 @@
     var ck = state.cat ? catKey(state.tab, state.cat) : '';
     // 还在补数据: 搜索没拉全, 或分类没拉全(gallery 按分片补, 其他页签整页拉)。
     // catWait 覆盖"点了分类、首屏包还在路上"那 1~2 秒, 不然界面会閃"没有匹配的提示词"。
+    // 刚切过来的页签可能一条都还没有(先重绘再加载), 这时也必须显示"加载中"。
+    var tabPoolEmpty = !(state[state.tab] || []).length;
     var stillLoading = !state.done[state.tab] &&
-      (!!state.q.trim() || (!!state.cat && (state.tab !== 'gal' || !!catPulling[ck] || !!catWait[ck])));
+      (tabPoolEmpty || !!state.q.trim() || (!!state.cat && (state.tab !== 'gal' || !!catPulling[ck] || !!catWait[ck])));
     var empty = $('#empty');
     if (state.list.length) {
       empty.style.display = 'none';
@@ -1082,7 +1089,9 @@
           ? '<strong>收藏里没有匹配的条目</strong>换个关键词试试'
           : '<strong>这里还没有收藏</strong>去灵感画廊 / 视频页签，点卡片左上角的 ☆ 就能收藏；收藏保存在本机浏览器')
         : stillLoading
-        ? '<strong>正在加载该分类…</strong>数据还在后面的分片里，拉到就自动显示，稍等一下'
+        ? (tabPoolEmpty && !state.cat
+          ? '<strong>正在加载…</strong>首次打开这个页签要先拉一批数据，马上就到'
+          : '<strong>正在加载该分类…</strong>数据还在后面的分片里，拉到就自动显示，稍等一下')
         : '<strong>没有匹配的提示词</strong>换个关键词或分类试试';
     }
     $('#loadMoreWrap').style.display = shown.length < state.list.length ? '' : 'none';
@@ -1807,19 +1816,36 @@
     });
   }
 
+  /* 首片加载期间又有人来要同一个页签(比如后台的 cp_all 回调 + 用户点页签)，
+     回调不能直接丢掉 —— 丢了就没人重绘分类栏，界面会停在上一个页签的旧样子。
+     这里排队，加载一结束统一跑。 */
+  var tabCbs = {};
+  function fireCb(cb) { if (cb) { try { cb(); } catch (e) { console.error(e); } } }
+  function flushTabCbs(tab) {
+    var arr = tabCbs[tab];
+    if (!arr || !arr.length) return;
+    tabCbs[tab] = [];
+    arr.forEach(fireCb);
+  }
+
   function loadTab(tab, cb, silent, retried) {
-    if (state.chunks[tab] > 0) { cb(); return; }   // 已加载过第 0 片
-    if (state.loading[tab]) return;
+    if (state.chunks[tab] > 0) { fireCb(cb); return; }   // 已加载过第 0 片
+    if (state.loading[tab]) {                            // 首片还在路上: 回调排队, 别丢
+      if (cb) (tabCbs[tab] = tabCbs[tab] || []).push(cb);
+      return;
+    }
     var list = shards(tab);
     if (!list.length) {                            // 该页签暂无分片(数据未刷新到 CDN / 空源): 显示空态
       state[tab] = state[tab] || [];
       state.chunks[tab] = 1;
       finishChunks(tab);
-      cb();
+      fireCb(cb);
+      flushTabCbs(tab);
       return;
     }
     state.loading[tab] = 1;
-    if (!silent) busy(true, LOAD_TIP[tab] || '加载中…');
+    // 后台替别的页签补数据时不要盖遮罩: 用户已经切到别的页签了, 遮罩该跟着当前页签走
+    if (!silent && state.tab === tab) busy(true, LOAD_TIP[tab] || '加载中…');
     var first = list[0];
     // 首片(如 wf_image_0)自己也有一两 MB, 用户点分类时也得能让它把带宽交出来
     var ctl = (window.AbortController) ? new AbortController() : null;
@@ -1838,7 +1864,8 @@
       state.chunks[tab] = 1;
       state.loading[tab] = 0;
       if (!silent) busy(false);
-      cb();
+      fireCb(cb);
+      flushTabCbs(tab);
       /* 画廊首屏也预取，但 autoLimit('gal')=6 只覆盖前面的小体积「最新收录」
          分片(合计 ~140KB)，不会碰到后面 444KB 起的大分片；用户一点分类，
          stopStream/pauseWarmup 会立刻掐断，分类首屏包不会被饿死。 */
@@ -1854,6 +1881,7 @@
         // 被 stopStream 掐掉(用户点了分类): 不算失败, 别弹 toast 吓人。
         // chunks 还是 0, 之后回这个页签会重新拉首片。
         if (!silent) busy(false);
+        flushTabCbs(tab);   // 排队的回调还是要跑, 页面得从"旧页签的样子"切过来
         return;
       }
       if (ctl) delete firstAbort[tab];
@@ -1861,6 +1889,7 @@
       if (!silent) busy(false);
       toast('数据加载失败：请检查网络后重试');
       console.error(e);
+      flushTabCbs(tab);
     });
   }
 
@@ -1885,7 +1914,14 @@
   }
 
   function switchTab(tab) {
-    if (state.tab === tab) return;
+    if (state.tab === tab) {
+      // 再点一次当前页签 = 按当前状态重绘一遍。之前若在数据加载中途切过来，
+      // 界面可能还停在上一页签的样子；给用户一个"点一下就恢复"的路。
+      if (tab === 'fav') refreshFavPool();
+      buildCategories();
+      apply();
+      return;
+    }
     stopStream(state.tab);   // 旧页签的后台预取别跟新页签抢带宽
     state.tab = tab;
     state.cat = ''; state.page = 1; state.q = ''; state.lang = ''; state.sort = 'newest';
@@ -1911,6 +1947,12 @@
       apply();
       return;
     }
+    // 关键: 先用手头已有的数据立刻重绘「分类栏 + 列表」，不等任何网络请求。
+    // 以前这两步挂在 loadTab 的回调上：首片正在加载时（比如后台 cp_all 回调触发的
+    // loadTab 还没回来）回调被直接丢掉，点「灵感画廊」就只换了按钮高亮，
+    // 下面还是视频页签的旧芯片和旧卡片。现在先重绘，数据到了再补一次。
+    buildCategories();
+    apply();
     var afterTab = function () {
       buildCategories();
       // 视频页默认「全部」: 开放精选(oi)视频排在最前; 旧的热门静音视频在分类里按需筛
@@ -1918,6 +1960,8 @@
     };
     if (tab === 'gal' && state.manifest && state.manifest.galAllPack) {
       loadPack('gal', state.manifest.galAllPack, 'gal', null, function () { loadTab(tab, afterTab); });
+      // 首片也排上: 未加载就拉，正在加载就排队，已加载就直接回调，不会互相顶掉
+      loadTab(tab, afterTab);
     } else {
       loadTab(tab, afterTab);
     }
