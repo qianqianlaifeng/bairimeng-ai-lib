@@ -27,6 +27,10 @@ window.SITE_CONFIG = {
 
   IMG_HOSTS: {
     i: 'https://imagine-cdn.youchuan.cn',
-    q: 'https://jobs-1318297550.cos.ap-shanghai.myqcloud.com'
+    q: 'https://jobs-1318297550.cos.ap-shanghai.myqcloud.com',
+    /* 热门视频的 /m/v/xxx.mp4 与风格参考图走这个域名。
+       2026-10 改成图床直连时只补了 i/q，漏了 v，热门视频全变成站点相对地址 -> 404。
+       视频直连实测 206 video/mp4，别给它加缩图参数。 */
+    v: 'https://youchuan-imagine.oss-cn-shanghai.aliyuncs.com'
   }
 };

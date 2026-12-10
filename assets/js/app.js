@@ -1005,8 +1005,11 @@
     if (flowVid) {
       // 视频本体当封面（按视频真实比例撑高）；万一视频加载不出来就退回分类图，
       // 不留空白块
-      inner = '<video class="cover-flow" muted loop playsinline preload="metadata" referrerpolicy="no-referrer" ' +
-        'src="' + esc(coverUrl(p.videoUrl)) + '" data-src="' + esc(coverUrl(p.videoUrl)) + '"' +
+      /* 无封面片：先把视频当封面用。src 不在这里写死 —— 由 loadVisibleVideos()
+         在卡片快滚进视野时才挂上，否则一进「热门视频」就几十条 mp4 同时拉元数据，
+         首屏会被拖慢。#t=0.1 让浏览器在没自动播放时也显示一帧画面，不是黑块。 */
+      inner = '<video class="cover-flow" muted loop playsinline preload="none" referrerpolicy="no-referrer" ' +
+        'data-src="' + esc(coverUrl(p.videoUrl) + '#t=0.1') + '"' +
         ' onerror="this.style.display=\'none\';var w=this.parentNode;' +
         'w.classList.add(\'has-img\');w.style.backgroundImage=\'url(' + esc(fb) + ')\';' +
         'w.style.backgroundSize=\'cover\';w.style.backgroundPosition=\'center\'"></video>';
@@ -1144,7 +1147,8 @@
     $('#hint').textContent = hintText;
     // 静音默认分类给个醒目的黄条
     if ($('#hint')) $('#hint').classList.toggle('hint-warn', state.tab === 'video' && state.cat === 'hotvideo');
-    // 卡片重画了, 重新挂一次自动播放的观察器
+    // 卡片重画了, 重新挂一次懒加载 + 自动播放的观察器
+    loadVisibleVideos();
     startAutoplay();
   }
 
@@ -1214,7 +1218,7 @@
         '<div class="video-wrap">' +
           '<video class="preview-video" controls playsinline autoplay preload="metadata" referrerpolicy="no-referrer" ' +
           (p.cover ? 'poster="' + esc(coverUrl(p.cover)) + '" ' : '') +
-          'src="' + esc(coverUrl(p.videoUrl)) + '"></video>' +
+          'src="' + esc(coverUrl(p.videoUrl) + '#t=0.1') + '"></video>' +
           '<div class="media-state" id="mVState"><span class="spin"></span>' +
           '<span id="mVStateTxt">视频加载中…</span></div>' +
           '<button class="sound-toggle" id="mVSound" type="button"></button>' +
@@ -1225,11 +1229,18 @@
         var st = media.querySelector('#mVState');
         var stTxt = media.querySelector('#mVStateTxt');
         function hideState() { if (st) st.style.display = 'none'; }
+        /* readyState=2(已有当前帧)就该撤掉转圈；只等 playing/canplay 的话，
+           网络慢时画面其实出来了、转圈却一直压在上面。timeupdate 再兜一层。 */
+        mv.addEventListener('loadeddata', hideState);
         mv.addEventListener('playing', hideState);
         mv.addEventListener('canplay', hideState);
+        mv.addEventListener('timeupdate', hideState);
         mv.addEventListener('waiting', function () {
           if (st) { st.style.display = 'flex'; if (stTxt) stTxt.textContent = '视频加载中…'; }
         });
+        setTimeout(function () {
+          if (state.openId === p.id && media.contains(mv) && mv.readyState >= 2) hideState();
+        }, 6000);
         mv.addEventListener('error', function () {
           if (st) { st.style.display = 'flex'; if (stTxt) stTxt.textContent = '视频加载失败（外链可能被网络拦截，可关闭重试）；带原声的也可换动作/口播/音乐MV 分类试试'; }
         });
@@ -1987,6 +1998,34 @@
   }
   function videoOf(card) {
     return card.querySelector('video.cover-flow') || card.querySelector('video.hovervid');
+  }
+  /* 封面视频(热门视频那批没有海报图)按"快进视野才加载"处理：
+     离屏卡片只留 data-src，不产生任何网络请求；进视野前 300px 才挂 src 拉第一帧。
+     这样「热门视频」首批 24/48 张不会再一起抢带宽，首屏明显快。 */
+  var coverLoadObserver = null;
+  function loadVisibleVideos() {
+    var vids = document.querySelectorAll('#grid video.cover-flow[data-src]:not([src])');
+    if (!vids.length) return;
+    if (!('IntersectionObserver' in window)) {
+      vids.forEach(function (v) { v.setAttribute('src', v.getAttribute('data-src')); });
+      return;
+    }
+    if (!coverLoadObserver) {
+      coverLoadObserver = new IntersectionObserver(function (entries) {
+        entries.forEach(function (en) {
+          if (!en.isIntersecting) return;
+          var v = en.target;
+          coverLoadObserver.unobserve(v);
+          var s = v.getAttribute('data-src');
+          if (s && !v.getAttribute('src')) {
+            v.setAttribute('preload', 'metadata');
+            v.setAttribute('src', s);
+            try { v.load(); } catch (e) {}
+          }
+        });
+      }, { rootMargin: '300px 0px' });
+    }
+    vids.forEach(function (v) { coverLoadObserver.observe(v); });
   }
   function playCard(card) {
     var v = videoOf(card);
