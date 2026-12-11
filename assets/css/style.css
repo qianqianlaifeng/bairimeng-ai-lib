@@ -196,25 +196,55 @@ input { font-family: inherit; }
 .categories-scroll::-webkit-scrollbar-thumb { background: #c7cbd6; border-radius: 3px; }
 .categories-scroll::-webkit-scrollbar-thumb:hover { background: #a9afbd; }
 
-/* ---- 模型提示词页：90+ 个模型塞不进一排 chip，改用「下拉选择 + 热门快捷」 ---- */
+/* ---- 模型提示词页：90+ 个模型塞不进一排 chip，改用「自定义下拉 + 热门快捷」 ---- */
 .zz-bar { display: flex; align-items: center; gap: 10px; flex-wrap: nowrap; min-width: 0; width: 100%; }
 .zz-pick {
-  display: flex; align-items: center; gap: 8px; flex: 0 0 auto;
+  display: flex; align-items: center; gap: 8px; flex: 0 0 auto; position: relative;
   background: #fff; border: 1px solid var(--line); border-radius: 999px;
   padding: 3px 6px 3px 14px; height: 36px;
 }
 .zz-pick-label { font-size: 12.5px; color: var(--muted); white-space: nowrap; }
-.zz-pick select {
-  height: 28px; border: 0; outline: 0; background: transparent; color: var(--text-2);
-  font-size: 13px; font-weight: 600; max-width: 260px; cursor: pointer;
+.zz-pick-value {
+  display: flex; align-items: center; gap: 10px; height: 28px; max-width: 280px;
+  padding: 0 10px 0 12px; border-radius: 999px; border: 1px solid var(--gold-line);
+  background: var(--accent-soft); color: var(--text); font-size: 13px; font-weight: 700;
+  white-space: nowrap;
 }
+.zz-pick-value:hover, .zz-pick-value.open { border-color: var(--accent); }
+.zz-pick-text { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.zz-pick-arrow { flex: 0 0 auto; font-size: 11px; line-height: 1; color: var(--accent-dark); transition: transform .16s; }
+.zz-pick-value.open .zz-pick-arrow { transform: rotate(180deg); }
+/* 挂到 body 上，避开 .categories-scroll 的 overflow:hidden 裁切 */
+.zz-menu {
+  position: fixed; z-index: 300; overflow-y: auto; overscroll-behavior: contain;
+  padding: 6px; border-radius: 12px; border: 1px solid var(--gold-line);
+  background: #fff; color: #20242c; box-shadow: var(--shadow-lg);
+}
+.zz-menu[hidden] { display: none; }
+.zz-menu::-webkit-scrollbar { width: 9px; }
+.zz-menu::-webkit-scrollbar-track { background: transparent; }
+.zz-menu::-webkit-scrollbar-thumb { background: #c9b47b; border-radius: 6px; border: 2px solid transparent; background-clip: content-box; }
+html.is-dark .zz-menu { background: #17140d; color: #f4ead4; border-color: rgba(230,190,104,.55); }
+html.is-dark .zz-menu::-webkit-scrollbar-thumb { background: #8d7134; }
+.zz-opt {
+  display: flex; align-items: center; justify-content: space-between; gap: 14px;
+  width: 100%; min-height: 38px; padding: 7px 11px; border-radius: 8px;
+  font-size: 13.5px; color: inherit; text-align: left; white-space: nowrap;
+}
+.zz-opt:hover { background: var(--accent-soft); color: var(--accent-dark); }
+html.is-dark .zz-opt:hover { background: #332b17; color: #ffe6ab; }
+.zz-opt.selected { background: var(--accent); color: #1a1500; font-weight: 800; }
+html.is-dark .zz-opt.selected { color: #17130a; }
+.zz-opt-name { overflow: hidden; text-overflow: ellipsis; }
+.zz-opt-count { flex: 0 0 auto; font-size: 11.5px; opacity: .78; font-variant-numeric: tabular-nums; }
 .zz-hot { display: flex; gap: 8px; flex-wrap: nowrap; overflow-x: auto; min-width: 0; padding-bottom: 2px; }
 .zz-hot::-webkit-scrollbar { height: 0; }
 @media (max-width: 860px) {
   .zz-bar { flex-wrap: wrap; }
   .zz-pick { width: 100%; }
-  .zz-pick select { flex: 1; max-width: none; }
+  .zz-pick-value { flex: 1; max-width: none; }
 }
+
 .chip {
   flex: 0 0 auto; height: 32px; padding: 0 14px; border-radius: 999px;
   border: 1px solid var(--line); background: #fff; color: var(--text-2);

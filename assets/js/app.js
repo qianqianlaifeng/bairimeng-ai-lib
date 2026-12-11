@@ -726,28 +726,96 @@
   };
   /* 模型提示词页的分类栏：九十多个模型塞不进一排 chip，改用「下拉选择 + 热门快捷」。
      选中后把剩余分片并发拉完（模型分散在各个分片里，必须全扫才筛得全）。 */
+  /* 原生 select 在深色主题下会弹出白底浅灰字，看不清；分类栏又是 overflow:hidden，
+     所以把自定义面板挂到 body 上用 fixed 定位，并自动判断向上/向下展开。 */
+  function closeZZMenu() {
+    var m = document.getElementById('zzModelMenu');
+    if (m) m.hidden = true;
+    var b = document.getElementById('zzModelSel');
+    if (b) { b.setAttribute('aria-expanded', 'false'); b.classList.remove('open'); }
+  }
+  function placeZZMenu(btn, menu) {
+    var r = btn.getBoundingClientRect();
+    var margin = 10, gap = 8;
+    var w = Math.min(430, window.innerWidth - margin * 2, Math.max(310, r.width + 140));
+    menu.style.width = w + 'px';
+    menu.style.left = Math.max(margin, Math.min(r.left, window.innerWidth - w - margin)) + 'px';
+    var maxH = Math.min(560, Math.max(200, window.innerHeight * 0.66));
+    var below = window.innerHeight - r.bottom - gap - margin;
+    if (below < 180 && r.top > below) {
+      var hUp = Math.min(maxH, Math.max(180, r.top - gap - margin));
+      menu.style.maxHeight = hUp + 'px';
+      menu.style.top = Math.max(margin, r.top - hUp - gap) + 'px';
+    } else {
+      menu.style.maxHeight = Math.min(maxH, Math.max(180, below)) + 'px';
+      menu.style.top = (r.bottom + gap) + 'px';
+    }
+    // 最后再收一次口：无论向上还是向下，都不能超出可视区域
+    var topPx = parseFloat(menu.style.top) || margin;
+    var room = window.innerHeight - topPx - margin;
+    if (parseFloat(menu.style.maxHeight) > room) {
+      menu.style.maxHeight = Math.max(120, room) + 'px';
+    }
+  }
   function buildZZBar() {
+    closeZZMenu();
+    var oldMenu = document.getElementById('zzModelMenu');
+    if (oldMenu && oldMenu.parentNode) oldMenu.parentNode.removeChild(oldMenu);
     var man = state.manifest || {};
     var list = man.zzModels || [];
     var total = man.zzCount || 0;
     var hot = list.slice(0, 8);
+    var cur = null;
+    for (var i = 0; i < list.length; i++) { if (list[i].k === state.cat) { cur = list[i]; break; } }
+    var curText = cur ? (cur.label + ' · ' + fmtNum(cur.n)) : ('全部模型 · ' + fmtNum(total));
     var html = '<div class="zz-bar">' +
-      '<label class="zz-pick"><span class="zz-pick-label">🎛 选模型</span>' +
-      '<select id="zzModelSel">' +
-      '<option value="">全部模型 · ' + fmtNum(total) + ' 条</option>' +
-      list.map(function (x) {
-        return '<option value="' + esc(x.k) + '"' + (state.cat === x.k ? ' selected' : '') + '>' +
-          esc(x.label) + ' · ' + fmtNum(x.n) + '</option>';
-      }).join('') +
-      '</select></label>' +
+      '<div class="zz-pick" id="zzPick"><span class="zz-pick-label">🎛 选模型</span>' +
+      '<button type="button" class="zz-pick-value" id="zzModelSel" aria-haspopup="listbox" aria-expanded="false" ' +
+      'title="' + esc(curText) + '"><span class="zz-pick-text">' + esc(curText) + '</span>' +
+      '<span class="zz-pick-arrow">▾</span></button></div>' +
       '<div class="zz-hot">' + hot.map(function (x) {
         return '<button class="chip' + (state.cat === x.k ? ' active' : '') + '" data-cat="' + esc(x.k) + '">' +
           esc(x.icon) + ' ' + esc(x.label) + '<span class="cnt">' + fmtNum(x.n) + '</span></button>';
       }).join('') + '</div></div>';
     var box = $('#categoriesScroll');
     box.innerHTML = html;
-    var sel = $('#zzModelSel');
-    if (sel) sel.onchange = function () { pickZZ(sel.value); };
+
+    var menu = document.createElement('div');
+    menu.className = 'zz-menu';
+    menu.id = 'zzModelMenu';
+    menu.setAttribute('role', 'listbox');
+    menu.hidden = true;
+    menu.innerHTML =
+      '<button type="button" class="zz-opt' + (!state.cat ? ' selected' : '') + '" role="option" ' +
+      'aria-selected="' + (!state.cat ? 'true' : 'false') + '" data-cat="">' +
+      '<span class="zz-opt-name">全部模型</span><span class="zz-opt-count">' + fmtNum(total) + '</span></button>' +
+      list.map(function (x) {
+        var on = state.cat === x.k;
+        return '<button type="button" class="zz-opt' + (on ? ' selected' : '') + '" role="option" ' +
+          'aria-selected="' + (on ? 'true' : 'false') + '" data-cat="' + esc(x.k) + '">' +
+          '<span class="zz-opt-name">' + esc(x.icon) + ' ' + esc(x.label) + '</span>' +
+          '<span class="zz-opt-count">' + fmtNum(x.n) + '</span></button>';
+      }).join('');
+    document.body.appendChild(menu);
+
+    var btn = $('#zzModelSel');
+    btn.onclick = function (e) {
+      e.stopPropagation();
+      if (!menu.hidden) { closeZZMenu(); return; }
+      placeZZMenu(btn, menu);
+      menu.hidden = false;
+      btn.setAttribute('aria-expanded', 'true');
+      btn.classList.add('open');
+      var on = menu.querySelector('.zz-opt.selected');
+      if (on) menu.scrollTop = Math.max(0, on.offsetTop - menu.clientHeight / 2 + on.offsetHeight / 2);
+    };
+    menu.onclick = function (e) {
+      var o = e.target.closest ? e.target.closest('.zz-opt') : null;
+      if (!o) return;
+      e.stopPropagation();
+      closeZZMenu();
+      pickZZ(o.getAttribute('data-cat'));
+    };
     box.querySelectorAll('.chip').forEach(function (b) {
       b.onclick = function () { pickZZ(b.dataset.cat); };
     });
@@ -2625,6 +2693,18 @@
       }
     }
   }
+
+  /* 面板只有一个全局实例：点空白、滚动页面、改窗口大小时统一收起。
+     面板自身的滚动不能收起，否则 ninety 多个模型没法慢慢挑。 */
+  document.addEventListener('click', function () { closeZZMenu(); });
+  window.addEventListener('scroll', function (e) {
+    if (e.target && e.target.id === 'zzModelMenu') return;
+    closeZZMenu();
+  }, true);
+  window.addEventListener('resize', function () { closeZZMenu(); });
+  document.addEventListener('keydown', function (e) {
+    if (e.key === 'Escape') closeZZMenu();
+  });
 
   boot();
 })();
