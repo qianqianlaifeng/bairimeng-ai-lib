@@ -769,7 +769,7 @@
     for (var i = 0; i < list.length; i++) { if (list[i].k === state.cat) { cur = list[i]; break; } }
     var curText = cur ? (cur.label + ' · ' + fmtNum(cur.n)) : ('全部模型 · ' + fmtNum(total));
     var html = '<div class="zz-bar">' +
-      '<div class="zz-pick" id="zzPick"><span class="zz-pick-label">🎛 选模型</span>' +
+      '<div class="zz-pick" id="zzPick"><span class="zz-pick-label">🤖 选模型</span>' +
       '<button type="button" class="zz-pick-value" id="zzModelSel" aria-haspopup="listbox" aria-expanded="false" ' +
       'title="' + esc(curText) + '"><span class="zz-pick-text">' + esc(curText) + '</span>' +
       '<span class="zz-pick-arrow">▾</span></button></div>' +

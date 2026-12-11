@@ -199,11 +199,21 @@ input { font-family: inherit; }
 /* ---- 模型提示词页：90+ 个模型塞不进一排 chip，改用「自定义下拉 + 热门快捷」 ---- */
 .zz-bar { display: flex; align-items: center; gap: 10px; flex-wrap: nowrap; min-width: 0; width: 100%; }
 .zz-pick {
-  display: flex; align-items: center; gap: 8px; flex: 0 0 auto; position: relative;
+  display: flex; align-items: center; gap: 6px; flex: 0 0 auto; position: relative;
   background: #fff; border: 1px solid var(--line); border-radius: 999px;
-  padding: 3px 6px 3px 14px; height: 36px;
+  padding: 3px 5px 3px 3px; height: 38px;
 }
-.zz-pick-label { font-size: 12.5px; color: var(--muted); white-space: nowrap; }
+.zz-pick-label {
+  display: inline-flex; align-items: center; gap: 4px; flex: 0 0 auto;
+  height: 28px; padding: 0 11px; border-radius: 999px;
+  background: linear-gradient(135deg, var(--accent-2), var(--accent));
+  color: #1a1500; font-size: 13.5px; font-weight: 900; letter-spacing: .3px;
+  white-space: nowrap; box-shadow: 0 1px 5px rgba(120, 90, 20, .22);
+}
+html.is-dark .zz-pick-label {
+  background: linear-gradient(135deg, #f6dc96, #d3a94e);
+  color: #17130a; box-shadow: 0 2px 8px rgba(230, 190, 104, .28);
+}
 .zz-pick-value {
   display: flex; align-items: center; gap: 10px; height: 28px; max-width: 280px;
   padding: 0 10px 0 12px; border-radius: 999px; border: 1px solid var(--gold-line);
