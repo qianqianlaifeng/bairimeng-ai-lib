@@ -757,6 +757,9 @@
       menu.style.maxHeight = Math.max(120, room) + 'px';
     }
   }
+  /* 原来的图片模型入口：在画廊里是 GPT Image / 瑶光 / 如梦似幻 三个独立分类。
+     这里再加一排快捷入口，点了直接回到画廊对应分类——新增页签不覆盖老板块。 */
+  var ZZ_IMG_MODELS = ['GPT Image', 'kook-yaoguang', 'kook-rumengsihuan'];
   function buildZZBar() {
     closeZZMenu();
     var oldMenu = document.getElementById('zzModelMenu');
@@ -768,7 +771,9 @@
     var cur = null;
     for (var i = 0; i < list.length; i++) { if (list[i].k === state.cat) { cur = list[i]; break; } }
     var curText = cur ? (cur.label + ' · ' + fmtNum(cur.n)) : ('全部模型 · ' + fmtNum(total));
-    var html = '<div class="zz-bar">' +
+    var gcats = man.galCats || {};
+    var gcnt = ((man.catCounts || {}).gal) || {};
+    var html = '<div class="zz-wrap"><div class="zz-bar">' +
       '<div class="zz-pick" id="zzPick"><span class="zz-pick-label">🤖 选模型</span>' +
       '<button type="button" class="zz-pick-value" id="zzModelSel" aria-haspopup="listbox" aria-expanded="false" ' +
       'title="' + esc(curText) + '"><span class="zz-pick-text">' + esc(curText) + '</span>' +
@@ -776,6 +781,12 @@
       '<div class="zz-hot">' + hot.map(function (x) {
         return '<button class="chip' + (state.cat === x.k ? ' active' : '') + '" data-cat="' + esc(x.k) + '">' +
           esc(x.icon) + ' ' + esc(x.label) + '<span class="cnt">' + fmtNum(x.n) + '</span></button>';
+      }).join('') + '</div></div>' +
+      '<div class="zz-imgmodels"><span class="chip-group-label">🖼️ 图片模型</span>' +
+      ZZ_IMG_MODELS.map(function (k) {
+        var c = gcats[k] || [k, '🖼️'];
+        return '<button type="button" class="zz-img-chip" data-galcat="' + esc(k) + '">' +
+          esc(c[1]) + ' ' + esc(c[0]) + '<span class="cnt">' + fmtNum(gcnt[k] || 0) + '</span></button>';
       }).join('') + '</div></div>';
     var box = $('#categoriesScroll');
     box.innerHTML = html;
@@ -818,6 +829,13 @@
     };
     box.querySelectorAll('.chip').forEach(function (b) {
       b.onclick = function () { pickZZ(b.dataset.cat); };
+    });
+    box.querySelectorAll('.zz-img-chip').forEach(function (b) {
+      b.onclick = function () {
+        var k = b.getAttribute('data-galcat');
+        switchTab('gal');
+        if (k) selectCat(k);
+      };
     });
     if ($('#popularLinks')) $('#popularLinks').innerHTML = '';
   }
@@ -866,7 +884,8 @@
       if (kk.length) {
         var kn = 0;
         kk.forEach(function (k) { kn += cnt[k] || 0; });
-        items = items.filter(function (c) { return !isKookKey(c.key); });
+        // 保留原来的「瑶光 / 如梦似幻」独立芯片（这是用户熟悉的图片模型入口），
+        // 只在最后额外补一个 KOOK 汇总入口，不再把两者折叠掉。
         items.push({ key: KOOK_GROUP, label: 'KOOK', icon: '🎨', n: kn, virtual: true, kook: true });
       }
     }

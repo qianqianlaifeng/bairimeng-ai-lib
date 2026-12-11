@@ -197,6 +197,7 @@ input { font-family: inherit; }
 .categories-scroll::-webkit-scrollbar-thumb:hover { background: #a9afbd; }
 
 /* ---- 模型提示词页：90+ 个模型塞不进一排 chip，改用「自定义下拉 + 热门快捷」 ---- */
+.zz-wrap { display: flex; flex-direction: column; gap: 8px; width: 100%; min-width: 0; }
 .zz-bar { display: flex; align-items: center; gap: 10px; flex-wrap: nowrap; min-width: 0; width: 100%; }
 .zz-pick {
   display: flex; align-items: center; gap: 6px; flex: 0 0 auto; position: relative;
@@ -249,6 +250,16 @@ html.is-dark .zz-opt.selected { color: #17130a; }
 .zz-opt-count { flex: 0 0 auto; font-size: 11.5px; opacity: .78; font-variant-numeric: tabular-nums; }
 .zz-hot { display: flex; gap: 8px; flex-wrap: nowrap; overflow-x: auto; min-width: 0; padding-bottom: 2px; }
 .zz-hot::-webkit-scrollbar { height: 0; }
+/* 图片模型快捷入口：原来的三个图片模型分类，点一下回到画廊对应分类 */
+.zz-imgmodels { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; min-width: 0; }
+.zz-img-chip {
+  display: inline-flex; align-items: center; gap: 6px; height: 30px; padding: 0 12px;
+  border-radius: 999px; border: 1px solid var(--line); background: var(--accent-soft);
+  color: var(--text); font-size: 12.5px; font-weight: 700; white-space: nowrap; transition: .16s;
+}
+.zz-img-chip:hover { border-color: var(--accent); color: var(--accent); }
+.zz-img-chip .cnt { font-size: 11px; color: var(--muted); font-weight: 500; }
+html.is-dark .zz-img-chip { background: #17140d; border-color: rgba(230,190,104,.35); color: #e8d5a8; }
 @media (max-width: 860px) {
   .zz-bar { flex-wrap: wrap; }
   .zz-pick { width: 100%; }
