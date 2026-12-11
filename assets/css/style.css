@@ -195,6 +195,26 @@ input { font-family: inherit; }
 .categories-scroll::-webkit-scrollbar-track { background: transparent; }
 .categories-scroll::-webkit-scrollbar-thumb { background: #c7cbd6; border-radius: 3px; }
 .categories-scroll::-webkit-scrollbar-thumb:hover { background: #a9afbd; }
+
+/* ---- 模型提示词页：90+ 个模型塞不进一排 chip，改用「下拉选择 + 热门快捷」 ---- */
+.zz-bar { display: flex; align-items: center; gap: 10px; flex-wrap: nowrap; min-width: 0; width: 100%; }
+.zz-pick {
+  display: flex; align-items: center; gap: 8px; flex: 0 0 auto;
+  background: #fff; border: 1px solid var(--line); border-radius: 999px;
+  padding: 3px 6px 3px 14px; height: 36px;
+}
+.zz-pick-label { font-size: 12.5px; color: var(--muted); white-space: nowrap; }
+.zz-pick select {
+  height: 28px; border: 0; outline: 0; background: transparent; color: var(--text-2);
+  font-size: 13px; font-weight: 600; max-width: 260px; cursor: pointer;
+}
+.zz-hot { display: flex; gap: 8px; flex-wrap: nowrap; overflow-x: auto; min-width: 0; padding-bottom: 2px; }
+.zz-hot::-webkit-scrollbar { height: 0; }
+@media (max-width: 860px) {
+  .zz-bar { flex-wrap: wrap; }
+  .zz-pick { width: 100%; }
+  .zz-pick select { flex: 1; max-width: none; }
+}
 .chip {
   flex: 0 0 auto; height: 32px; padding: 0 14px; border-radius: 999px;
   border: 1px solid var(--line); background: #fff; color: var(--text-2);
@@ -385,11 +405,16 @@ input { font-family: inherit; }
 .card-foot {
   margin-top: auto; display: flex; align-items: center; gap: 8px;
   padding-top: 9px; border-top: 1px solid #f2f4f8; font-size: 12px; color: var(--text-2);
+  /* 一行排到底：模型名长的（Claude Opus 5.5 / minimax-h3-xxx）不许把
+     「▶ 视频」挤成竖排，超宽就用省略号收掉 */
+  white-space: nowrap; overflow: hidden;
 }
+.card-foot > span { flex: 0 0 auto; }
 .card-foot .cat-tag {
   background: var(--accent-soft); color: var(--accent-dark); border-radius: 6px;
   padding: 2px 8px; font-size: 11.5px; font-weight: 600; max-width: 62%;
   overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  flex: 0 1 auto; min-width: 0;
 }
 .card-foot .dot { width: 5px; height: 5px; border-radius: 50%; background: #cbd5e1; }
 .card-foot .chars { margin-left: auto; color: var(--muted); font-size: 11.5px; white-space: nowrap; }

@@ -15,7 +15,7 @@ window.SITE_CONFIG = {
      data/*.json 请求后面(?v=), 数据一变 URL 就变, 击穿 GitHub Pages 的
      max-age=600 缓存, 避免用户拿到缺 wf 数据的旧 manifest。
      每日 Actions 刷新数据后也会同步重写这个值(见 refresh.yml)。 */
-  DATA_VER: 'dc2e82bb',
+  DATA_VER: 'c1d38dac',
   /* 海螺 H3 案例媒体基址: h3 数据分片只存相对路径(/minimax/...),
      app.js expandH3 渲染时拼这个前缀。每日刷新脚本用它做 HEAD 探测。 */
   H3_MEDIA: 'https://awesome-minimax-h3-cases.zzskysilent.com',
@@ -31,6 +31,9 @@ window.SITE_CONFIG = {
     /* 热门视频的 /m/v/xxx.mp4 与风格参考图走这个域名。
        2026-10 改成图床直连时只补了 i/q，漏了 v，热门视频全变成站点相对地址 -> 404。
        视频直连实测 206 video/mp4，别给它加缩图参数。 */
-    v: 'https://youchuan-imagine.oss-cn-shanghai.aliyuncs.com'
+    v: 'https://youchuan-imagine.oss-cn-shanghai.aliyuncs.com',
+    /* 模型提示词库(zz)的图床: 火山 TOS。自带 x-tos-process 缩图参数,
+       原图 1.3MB -> 缩到 ~23KB, 不需要走 Worker 代理。 */
+    z: 'https://rh-images-tos.xiaoyaoyou.com'
   }
 };

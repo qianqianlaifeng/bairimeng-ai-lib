@@ -17,11 +17,11 @@
   var state = {
     tab: 'gal', cat: '', q: '', lang: '', sort: 'newest', page: 1, openId: '',
     onlyRefs: false, gender: '', kookSub: '', favKind: 'image',
-    text: [], image: [], video: [], gal: [], fav: [], list: [], manifest: null, loading: {},
-    fails: { text: 0, image: 0, video: 0, gal: 0 },
-    chunks: { text: 0, image: 0, video: 0, gal: 0, fav: 1 },
-    done: { text: false, image: false, video: false, gal: false, fav: true },
-    chunkDone: { text: [], image: [], video: [], gal: [] }
+    text: [], image: [], video: [], gal: [], zz: [], fav: [], list: [], manifest: null, loading: {},
+    fails: { text: 0, image: 0, video: 0, gal: 0, zz: 0 },
+    chunks: { text: 0, image: 0, video: 0, gal: 0, zz: 0, fav: 1 },
+    done: { text: false, image: false, video: false, gal: false, zz: false, fav: true },
+    chunkDone: { text: [], image: [], video: [], gal: [], zz: [] }
   };
   var $ = function (s) { return document.querySelector(s); };
 
@@ -203,7 +203,9 @@
      (不补参数会拿到几 MB 的原图, 首屏 24 张直接卡死)。 */
   var IMG_HOST_QUERY = {
     i: '?x-oss-process=image/resize,w_600/format,webp/quality,q_80',
-    q: '?imageMogr2/thumbnail/600x/format/webp/quality/80'
+    q: '?imageMogr2/thumbnail/600x/format/webp/quality/80',
+    // 模型提示词库的图床(火山 TOS): 原图动辄 1.3MB, 带缩图参数后约 23KB
+    z: '?x-tos-process=image/resize,w_600/format,webp/quality,q_80'
   };
   /* 视频/流媒体绝不走缩图代理: Worker 对 .mp4 等会原样流式转发, 但大文件在国内
      中间设备会 ECONNRESET(实测视频代理 0/3 成功), 而直连视频反而 206 正常(最快 379ms)。
@@ -395,6 +397,7 @@
     if (state.tab === 'video') return m.videoCats || {};
     if (state.tab === 'vibe') return m.vibeCats || {};
     if (state.tab === 'h3') return m.h3Cats || {};
+    if (state.tab === 'zz') return m.zzCats || {};
     if (state.tab === 'gal') return mergeCats();
     return m.imageCats;
   }
@@ -521,7 +524,26 @@
   }
   /* 最新收录的三个分类（KOOK 灵绘库） */
   // 最新收录（KOOK）：合并后 key 变成 "kook"（没有横杠），所以这里两个都要认
-  function isNewCat(key) { return /^kook(-|$)/.test(String(key || '')); }
+  function isNewCat(key) { return /^(kook(-|$)|zz-)/.test(String(key || '')); }
+  /* 模型提示词（zz）：按模型分桶的公开图库，每个模型一个分类。
+     行 = [id, title, body, cat, desc, cover, refs, time, videoUrl, modelLabel, mediaType, author]
+     有 videoUrl 的行渲染成视频卡，其余是图片卡。 */
+  function expandZZ(r) {
+    var m = state.manifest;
+    var c = (m.zzCats || {})[r[3]] || [r[9] || '其他模型', '🎨'];
+    var isVid = r[10] === 'video';
+    return {
+      id: r[0], kind: isVid ? 'video' : 'image', gal: true,
+      title: r[1], body: r[2], cat: r[3], catLabel: c[0], catIcon: c[1],
+      desc: r[4], cover: r[5], refs: r[6] || [], time: r[7] || '',
+      videoUrl: isVid ? (r[8] || '') : '', model: r[9], author: r[11] || '',
+      lang: 'zh', type: isVid ? 'VIDEO' : 'IMAGE', dev: false,
+      chars: r[2].length, isJson: false, license: '', url: '',
+      source: 'zz', fb: 'assets/img/cat-others.jpg',
+      silent: true      // 这批视频多为生成式静音片, 不显示"原声"徽标
+    };
+  }
+
   // Vibe Coding 行(14 字段): 尾缀 r[13]=media_type('image'/'video')决定渲染成图片卡还是视频卡
   function expandVibe(r) {
     var m = state.manifest;
@@ -560,7 +582,7 @@
       videoUrl: isVideo ? h3u(r[6]) : '', silent: false, bodyLang: r[11], gal: !isVideo
     };
   }
-  var EXPAND = { text: expandText, image: expandImage, video: expandVideo, gal: expandGal, vibe: expandVibe, h3: expandH3 };
+  var EXPAND = { text: expandText, image: expandImage, video: expandVideo, gal: expandGal, zz: expandZZ, vibe: expandVibe, h3: expandH3 };
 
   /* ---------- 分类 ---------- */
   /* ---------- 人像性别识别（人像分类 &「人像（全部）」的 ♀/♂ 子筛选） ----------
@@ -702,7 +724,46 @@
     'kook': 'KOOK（瑶光 / 如梦似幻 合在这里，点进去可再按栏目筛）',
     'GPT Image': 'GPT 系列全部合并在这里（GPT Image / 2 / 2.5 / 2.6 / GPT-6 Astra）'
   };
+  /* 模型提示词页的分类栏：九十多个模型塞不进一排 chip，改用「下拉选择 + 热门快捷」。
+     选中后把剩余分片并发拉完（模型分散在各个分片里，必须全扫才筛得全）。 */
+  function buildZZBar() {
+    var man = state.manifest || {};
+    var list = man.zzModels || [];
+    var total = man.zzCount || 0;
+    var hot = list.slice(0, 8);
+    var html = '<div class="zz-bar">' +
+      '<label class="zz-pick"><span class="zz-pick-label">🎛 选模型</span>' +
+      '<select id="zzModelSel">' +
+      '<option value="">全部模型 · ' + fmtNum(total) + ' 条</option>' +
+      list.map(function (x) {
+        return '<option value="' + esc(x.k) + '"' + (state.cat === x.k ? ' selected' : '') + '>' +
+          esc(x.label) + ' · ' + fmtNum(x.n) + '</option>';
+      }).join('') +
+      '</select></label>' +
+      '<div class="zz-hot">' + hot.map(function (x) {
+        return '<button class="chip' + (state.cat === x.k ? ' active' : '') + '" data-cat="' + esc(x.k) + '">' +
+          esc(x.icon) + ' ' + esc(x.label) + '<span class="cnt">' + fmtNum(x.n) + '</span></button>';
+      }).join('') + '</div></div>';
+    var box = $('#categoriesScroll');
+    box.innerHTML = html;
+    var sel = $('#zzModelSel');
+    if (sel) sel.onchange = function () { pickZZ(sel.value); };
+    box.querySelectorAll('.chip').forEach(function (b) {
+      b.onclick = function () { pickZZ(b.dataset.cat); };
+    });
+    if ($('#popularLinks')) $('#popularLinks').innerHTML = '';
+  }
+
+  function pickZZ(key) {
+    state.cat = key || '';
+    state.page = 1;
+    apply();
+    if (!state.done.zz) streamChunks('zz', true);
+    buildZZBar();          // 刷新选中态
+  }
+
   function buildCategories() {
+    if (state.tab === 'zz') { buildZZBar(); return; }
     // 收藏库没有分类芯片, 只有「图片 / 视频」切换栏
     if (state.tab === 'fav') {
       $('#categoriesScroll').innerHTML = '';
@@ -1109,6 +1170,8 @@
     } else if (state.cat === KOOK_GROUP) {
       var kc = (state.manifest && state.manifest.catCounts && state.manifest.catCounts.gal) || {};
       kookKeys().forEach(function (k) { catTotal += kc[k] || 0; });
+    } else if (state.tab === 'zz' && !state.cat && state.manifest && state.manifest.zzCount) {
+      catTotal = state.manifest.zzCount;
     } else if (state.cat && state.manifest && state.manifest.catCounts) {
       catTotal = (state.manifest.catCounts[state.tab] || {})[state.cat] || 0;
     }
@@ -1118,6 +1181,7 @@
       (stillLoading ? '，加载中…' : '') + '）';
     var active = $('#categoriesScroll .chip.active');
     var label = state.tab === 'fav' ? ('我的收藏 · ' + (state.favKind === 'video' ? '视频' : '图片'))
+      : state.tab === 'zz' ? ((state.cat && ((state.manifest.zzCats || {})[state.cat] || [])[0]) || '全部模型')
       : state.cat === JIMENG_PORTRAIT ? '即梦·人像'
       : state.cat === PORTRAIT_ALL ? PORTRAIT_ALL_LABEL
       : state.cat === KOOK_GROUP ? ('KOOK' + (state.kookSub ? ' · ' + kookLabel(state.kookSub) : ''))
@@ -1291,7 +1355,8 @@
     // 风格参考：提示词里带的参考图(--sref/--cref 或开头输入图)，走同一个代理
     var refs = p.refs || [];
     var REF_LABEL = { sref: '风格', cref: '角色', dref: '构图', oref: '整体', ref: '输入图' };
-    $('#mRefs').innerHTML = refs.length
+    // 模型提示词库(zz)的行结构里没有参考图字段，整块不渲染，免得每次都提示"没有"
+    $('#mRefs').innerHTML = (p.source === 'zz' && !refs.length) ? '' : (refs.length
       ? '<div class="section-label">风格参考</div><div class="ref-row">' +
         refs.map(function (rf) {
           var refUrl = rf[1];
@@ -1303,7 +1368,7 @@
             '<span>' + esc(t) + '</span></a>';
         }).join('') + '</div>'
       : '<div class="section-label">风格参考</div><div class="ref-empty">该条没有风格参考图。<br/>' +
-        '带参考图的卡片上有 <b>「风格参考」</b> 红色标记，也可以用工具栏的 <b>「✦ 只看风格参考」</b> 直接筛。</div>';
+        '带参考图的卡片上有 <b>「风格参考」</b> 红色标记，也可以用工具栏的 <b>「✦ 只看风格参考」</b> 直接筛。</div>');
 
     $('#mBodyLabel').textContent = p.isJson ? '提示词全文（JSON，已格式化）' : '提示词全文';
     /* 首屏包为了省流量不带正文(120 条 x 2KB 会把首屏数据拖到 400KB+)。
@@ -1481,7 +1546,8 @@
     gal: '正在加载灵感画廊…',
     video: '正在加载视频提示词…',
     vibe: '正在加载 Vibe Coding…',
-    h3: '正在加载开源 MiniMax H3…'
+    h3: '正在加载开源 MiniMax H3…',
+    zz: '正在加载模型提示词…'
   };
 
   /* 分片清单：每个页签只装自己的分片。
@@ -1906,7 +1972,7 @@
 
   // 图片提示词页已下线(2026-10-13): 看图片请去「灵感画廊」。这里保留白名单,
   // 旧链接 (?tab=image) 会自动落回灵感画廊。
-  var TABS = ['gal', 'video', 'h3', 'text', 'vibe', 'fav'];
+  var TABS = ['gal', 'zz', 'video', 'h3', 'text', 'vibe', 'fav'];
 
   function tabFromUrl() {
     var t = '';
@@ -1940,9 +2006,9 @@
     if ($('#refGroup')) $('#refGroup').querySelector('button').classList.remove('active');
     syncGenderBar(); syncKookBar(); syncFavBar();
     $('#searchInput').value = '';
-    $('#langGroup').style.display = (tab === 'gal' || tab === 'vibe' || tab === 'h3' || tab === 'fav') ? 'none' : '';
-    // 收藏库只按图片/视频分, 「只看风格参考」不适用
-    if ($('#refGroup')) $('#refGroup').style.display = tab === 'fav' ? 'none' : '';
+    $('#langGroup').style.display = (tab === 'gal' || tab === 'vibe' || tab === 'h3' || tab === 'fav' || tab === 'zz') ? 'none' : '';
+    // 收藏库只按图片/视频分, 「只看风格参考」不适用; 模型提示词库的行没有参考图字段, 也不适用
+    if ($('#refGroup')) $('#refGroup').style.display = (tab === 'fav' || tab === 'zz') ? 'none' : '';
     // 只有视频/Vibe/收藏页有视频卡片, 自动播放开关就在那儿出现
     if ($('#autoplayGroup')) $('#autoplayGroup').style.display = (tab === 'video' || tab === 'vibe' || tab === 'h3' || tab === 'fav') ? '' : 'none';
     $('#langGroup').querySelectorAll('button').forEach(function (x, i) { x.classList.toggle('active', i === 0); });
@@ -2360,7 +2426,7 @@
 
   function stats() {
     var m = state.manifest;
-    var total = (m.textCount || 0) + (m.videoCount || 0) + (m.galCount || 0) + (m.vibeCount || 0) + (m.h3Count || 0);
+    var total = (m.textCount || 0) + (m.videoCount || 0) + (m.galCount || 0) + (m.vibeCount || 0) + (m.h3Count || 0) + (m.zzCount || 0);
     var z = m.zh || { text: 0, video: 0 };
     $('#statTotal').textContent = fmtNum(total);
     $('#statTotal2').textContent = fmtNum(total);
@@ -2374,6 +2440,7 @@
     $('#tabVideoCnt').textContent = fmtNum(m.videoCount || 0);
     if ($('#tabVibeCnt')) $('#tabVibeCnt').textContent = fmtNum(m.vibeCount || 0);
     if ($('#tabH3Cnt')) $('#tabH3Cnt').textContent = fmtNum(m.h3Count || 0);
+    if ($('#tabZZCnt')) $('#tabZZCnt').textContent = fmtNum(m.zzCount || 0);
     if ($('#tabFavCnt')) $('#tabFavCnt').textContent = fmtNum(favCount());
     $('#heroZh').textContent = fmtNum(z.text + z.video + (m.galCount || 0));
     if ($('#heroGal')) $('#heroGal').textContent = fmtNum(galAll);

@@ -117,6 +117,14 @@ jobs:
         run: |
           pip install --quiet pynacl
           python tools/kook_sync.py
+      - name: 同步模型提示词库(按模型分桶)
+        # 公开接口: 每个模型取最新一批(大模型 120 条, 冷门模型全取)。
+        # 增量抓取 —— 已有正文的旧条目直接复用, 只补新作品, 所以每天只跑一两分钟。
+        # 接口有速率限制, 脚本内固定 4 并发 + 429 退避。
+        continue-on-error: true
+        env:
+          GAL_OUTDIR: ${{ github.workspace }}/data
+        run: python tools/fetch_zz.py
       - name: 重建分类首屏包
         # 灵感画廊的数据切成 600 条/片, 点一个分类要把 95 个分片全拉一遍才知道
         # 哪些条目属于它。这里按分类各切一个 120 条的首屏包(cp_*.json), 前端点
@@ -161,6 +169,11 @@ jobs:
           open('index.html', 'w', encoding='utf-8').write(t)
           print('DATA_VER =', ver, '| config.js?v=' + h)
           EOF
+          python tools/bump_assets.py
+      - name: 重建首屏内联 manifest
+        # manifest 变了, 内联进 index.html 的那份也要跟着换, 否则首屏用的是旧分类/计数
+        run: |
+          python tools/inline_manifest.py
           python tools/bump_assets.py
       - name: 提交改动
         run: |
